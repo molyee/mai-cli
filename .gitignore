@@ -1,0 +1,7 @@
+/target
+.*ignore
+!.gitignore
+
+# AI tools
+.qwen
+.ai-factory

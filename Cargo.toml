@@ -1,0 +1,30 @@
+[package]
+name = "mai-cli"
+version = "0.1.0"
+edition = "2024"
+authors = ["Alex Sarapulov <ialexsarapulov@gmail.com>"]
+description = "AI tooling package manager - Manage skills, commands, and MCP connectors for AI agents (Qwen, Claude, etc.)"
+license = "MIT"
+repository = "https://github.com/molyee/mai"
+homepage = "https://github.com/molyee/mai"
+keywords = ["ai", "agent", "tooling", "package-manager", "mcp"]
+categories = ["development-tools", "command-line-utilities"]
+readme = "README.md"
+
+[[bin]]
+name = "mai"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+anyhow = "1"
+thiserror = "1"
+log = "0.4"
+env_logger = "0.11"
+dirs = "5"
+
+[dev-dependencies]
+tempfile = "3"
