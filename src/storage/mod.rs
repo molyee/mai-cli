@@ -1,5 +1,5 @@
-pub mod xdg;
 pub mod registry;
+pub mod xdg;
 
-pub use xdg::{XdgPaths, ensure_dirs};
 pub use registry::Registry;
+pub use xdg::{XdgPaths, ensure_dirs};

@@ -12,17 +12,30 @@ pub struct Version {
 impl Version {
     #[allow(dead_code)]
     pub fn new(major: u32, minor: u32, patch: u32) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
     pub fn parse(s: &str) -> Result<Self, String> {
         let parts: Vec<&str> = s.trim().split('.').collect();
         if parts.len() != 3 {
-            return Err(format!("Invalid version format: {}. Expected: MAJOR.MINOR.PATCH", s));
+            return Err(format!(
+                "Invalid version format: {}. Expected: MAJOR.MINOR.PATCH",
+                s
+            ));
         }
-        let major = parts[0].parse::<u32>().map_err(|e| format!("Invalid major: {}", e))?;
-        let minor = parts[1].parse::<u32>().map_err(|e| format!("Invalid minor: {}", e))?;
-        let patch = parts[2].parse::<u32>().map_err(|e| format!("Invalid patch: {}", e))?;
+        let major = parts[0]
+            .parse::<u32>()
+            .map_err(|e| format!("Invalid major: {}", e))?;
+        let minor = parts[1]
+            .parse::<u32>()
+            .map_err(|e| format!("Invalid minor: {}", e))?;
+        let patch = parts[2]
+            .parse::<u32>()
+            .map_err(|e| format!("Invalid patch: {}", e))?;
         Ok(Self::new(major, minor, patch))
     }
 
@@ -83,13 +96,16 @@ pub enum VersionReq {
     /// Less or equal: `<=1.2.3`
     LessEq(Version),
     /// Range: `>=1.0.0, <2.0.0`
-    Range { min: Option<Version>, max: Option<Version> },
+    Range {
+        min: Option<Version>,
+        max: Option<Version>,
+    },
 }
 
 impl VersionReq {
     pub fn parse(s: &str) -> Result<Self, String> {
         let s = s.trim();
-        
+
         if s.eq_ignore_ascii_case("latest") || s == "*" {
             return Ok(VersionReq::Latest);
         }
@@ -98,9 +114,9 @@ impl VersionReq {
         if let Some(pos) = s.find(',') {
             let left = s[..pos].trim();
             let right = s[pos + 1..].trim();
-            let min = if left.is_empty() { 
-                None 
-            } else { 
+            let min = if left.is_empty() {
+                None
+            } else {
                 match Self::parse_single(left)? {
                     VersionReq::GreaterEq(v) => Some(v),
                     VersionReq::GreaterThan(v) => Some(v),
@@ -108,9 +124,9 @@ impl VersionReq {
                     _ => None,
                 }
             };
-            let max = if right.is_empty() { 
-                None 
-            } else { 
+            let max = if right.is_empty() {
+                None
+            } else {
                 match Self::parse_single(right)? {
                     VersionReq::LessThan(v) => Some(v),
                     VersionReq::LessEq(v) => Some(v),
@@ -126,7 +142,7 @@ impl VersionReq {
 
     fn parse_single(s: &str) -> Result<Self, String> {
         let s = s.trim();
-        
+
         if let Some(v) = s.strip_prefix("^") {
             Ok(VersionReq::Caret(Version::parse(v)?))
         } else if let Some(v) = s.strip_prefix("~") {
@@ -171,15 +187,12 @@ impl VersionReq {
 
     /// Select the best matching version from available versions
     pub fn select_best<'a>(&self, available: &'a [Version]) -> Option<&'a Version> {
-        let mut candidates: Vec<&Version> = available
-            .iter()
-            .filter(|v| self.matches(v))
-            .collect();
-        
+        let mut candidates: Vec<&Version> = available.iter().filter(|v| self.matches(v)).collect();
+
         if candidates.is_empty() {
             return None;
         }
-        
+
         candidates.sort();
         candidates.into_iter().next_back()
     }
@@ -196,14 +209,12 @@ impl fmt::Display for VersionReq {
             VersionReq::GreaterEq(v) => write!(f, ">={}", v),
             VersionReq::LessThan(v) => write!(f, "<{}", v),
             VersionReq::LessEq(v) => write!(f, "<={}", v),
-            VersionReq::Range { min, max } => {
-                match (min, max) {
-                    (Some(min), Some(max)) => write!(f, ">={}, <{}", min, max),
-                    (Some(min), None) => write!(f, ">={}", min),
-                    (None, Some(max)) => write!(f, "<{}", max),
-                    (None, None) => write!(f, "*"),
-                }
-            }
+            VersionReq::Range { min, max } => match (min, max) {
+                (Some(min), Some(max)) => write!(f, ">={}, <{}", min, max),
+                (Some(min), None) => write!(f, ">={}", min),
+                (None, Some(max)) => write!(f, "<{}", max),
+                (None, None) => write!(f, "*"),
+            },
         }
     }
 }
@@ -226,14 +237,35 @@ mod tests {
 
     #[test]
     fn test_version_req_parse() {
-        assert_eq!(VersionReq::parse("1.2.3").unwrap(), VersionReq::Exact(Version::new(1, 2, 3)));
+        assert_eq!(
+            VersionReq::parse("1.2.3").unwrap(),
+            VersionReq::Exact(Version::new(1, 2, 3))
+        );
         assert_eq!(VersionReq::parse("latest").unwrap(), VersionReq::Latest);
-        assert_eq!(VersionReq::parse("^1.2.3").unwrap(), VersionReq::Caret(Version::new(1, 2, 3)));
-        assert_eq!(VersionReq::parse("~1.2.3").unwrap(), VersionReq::Tilde(Version::new(1, 2, 3)));
-        assert_eq!(VersionReq::parse(">1.2.3").unwrap(), VersionReq::GreaterThan(Version::new(1, 2, 3)));
-        assert_eq!(VersionReq::parse(">=1.2.3").unwrap(), VersionReq::GreaterEq(Version::new(1, 2, 3)));
-        assert_eq!(VersionReq::parse("<1.2.3").unwrap(), VersionReq::LessThan(Version::new(1, 2, 3)));
-        assert_eq!(VersionReq::parse("<=1.2.3").unwrap(), VersionReq::LessEq(Version::new(1, 2, 3)));
+        assert_eq!(
+            VersionReq::parse("^1.2.3").unwrap(),
+            VersionReq::Caret(Version::new(1, 2, 3))
+        );
+        assert_eq!(
+            VersionReq::parse("~1.2.3").unwrap(),
+            VersionReq::Tilde(Version::new(1, 2, 3))
+        );
+        assert_eq!(
+            VersionReq::parse(">1.2.3").unwrap(),
+            VersionReq::GreaterThan(Version::new(1, 2, 3))
+        );
+        assert_eq!(
+            VersionReq::parse(">=1.2.3").unwrap(),
+            VersionReq::GreaterEq(Version::new(1, 2, 3))
+        );
+        assert_eq!(
+            VersionReq::parse("<1.2.3").unwrap(),
+            VersionReq::LessThan(Version::new(1, 2, 3))
+        );
+        assert_eq!(
+            VersionReq::parse("<=1.2.3").unwrap(),
+            VersionReq::LessEq(Version::new(1, 2, 3))
+        );
     }
 
     #[test]

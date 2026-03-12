@@ -1,20 +1,24 @@
 use clap::{Parser, Subcommand};
 
-mod use_cmd;
+mod check_cmd;
+mod completions_cmd;
+mod init_cmd;
 mod install_cmd;
 mod list_cmd;
-mod project_cmd;
 mod remove_cmd;
+mod sync_cmd;
 mod update_cmd;
-mod completions_cmd;
+mod use_cmd;
 
-pub use use_cmd::UseCommand;
+pub use check_cmd::CheckCommand;
+pub use completions_cmd::CompletionsCommand;
+pub use init_cmd::InitCommand;
 pub use install_cmd::InstallCommand;
 pub use list_cmd::ListCommand;
-pub use project_cmd::ProjectCommand;
 pub use remove_cmd::RemoveCommand;
+pub use sync_cmd::SyncCommand;
 pub use update_cmd::UpdateCommand;
-pub use completions_cmd::CompletionsCommand;
+pub use use_cmd::UseCommand;
 
 #[derive(Parser)]
 #[command(name = "mai")]
@@ -35,8 +39,14 @@ pub enum Commands {
     /// List installed packs
     List(ListCommand),
 
-    /// Project management
-    Project(ProjectCommand),
+    /// Initialize a new mai project
+    Init(InitCommand),
+
+    /// Sync project packs with global registry
+    Sync(SyncCommand),
+
+    /// Verify lock file integrity
+    Check(CheckCommand),
 
     /// Remove a pack
     Remove(RemoveCommand),

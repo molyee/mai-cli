@@ -1,6 +1,7 @@
-use clap::Args;
-use crate::storage::XdgPaths;
 use crate::core::MaiConfig;
+use crate::error::Result;
+use crate::storage::XdgPaths;
+use clap::Args;
 
 #[derive(Debug, Args)]
 pub struct UseCommand {
@@ -9,10 +10,10 @@ pub struct UseCommand {
 }
 
 impl UseCommand {
-    pub fn run(&self) -> anyhow::Result<()> {
+    pub fn run(&self) -> Result<()> {
         let paths = XdgPaths::new();
         let config_path = paths.config_file();
-        
+
         let mut config = if config_path.exists() {
             let content = std::fs::read_to_string(&config_path)?;
             toml::from_str::<MaiConfig>(&content).unwrap_or_default()
@@ -21,7 +22,7 @@ impl UseCommand {
         };
 
         config.set_active_tool(&self.tool);
-        
+
         std::fs::create_dir_all(paths.config_dir())?;
         let content = toml::to_string_pretty(&config)?;
         std::fs::write(&config_path, content)?;

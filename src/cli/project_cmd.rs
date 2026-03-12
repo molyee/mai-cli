@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::core::config::{ProjectManifest, ProjectInfo, LockFile, LockedDependency, DependencySpec};
 use crate::core::version::{Version, VersionReq};
 use crate::storage::XdgPaths;
+use crate::error::{Error, Result};
 
 #[derive(Debug, Args)]
 pub struct ProjectCommand {
@@ -21,7 +22,7 @@ pub enum ProjectSubcommand {
 }
 
 impl ProjectCommand {
-    pub fn run(&self) -> anyhow::Result<()> {
+    pub fn run(&self) -> Result<()> {
         match self.subcommand {
             ProjectSubcommand::Init => self.init(),
             ProjectSubcommand::Sync => self.sync(),
@@ -29,7 +30,7 @@ impl ProjectCommand {
         }
     }
 
-    fn init(&self) -> anyhow::Result<()> {
+    fn init(&self) -> Result<()> {
         let mai_toml = Path::new("mai.toml");
         if mai_toml.exists() {
             println!("mai.toml already exists");
@@ -67,10 +68,10 @@ version = "latest"
         Ok(())
     }
 
-    fn sync(&self) -> anyhow::Result<()> {
+    fn sync(&self) -> Result<()> {
         let mai_toml = Path::new("mai.toml");
         if !mai_toml.exists() {
-            anyhow::bail!("mai.toml not found. Run 'mai project init' first.");
+            return Err(Error::project_error("mai.toml not found. Run 'mai project init' first."));
         }
 
         let manifest = ProjectManifest::load(mai_toml)?;
@@ -93,7 +94,7 @@ version = "latest"
                 print!("  Resolving {}@{}... ", dep.name, dep.version);
                 
                 let version_req = VersionReq::parse(&dep.version)
-                    .map_err(|e| anyhow::anyhow!("Invalid version for {}: {}", dep.name, e))?;
+                    .map_err(|e| Error::version_error(format!("Invalid version for {}: {}", dep.name, e)))?;
                 
                 // Try to find matching pack in registry
                 let pack_type_str = dep.pack_type.to_string();
@@ -127,7 +128,7 @@ version = "latest"
                 }
 
                 let best_version = version_req.select_best(&available_versions)
-                    .ok_or_else(|| anyhow::anyhow!("No matching version for {}@{}", dep.name, dep.version))?;
+                    .ok_or_else(|| Error::version_error(format!("No matching version for {}@{}", dep.name, dep.version)))?;
 
                 // Read pack content and compute hash
                 let version_path = pack_dir.join(best_version.to_string());
@@ -150,10 +151,10 @@ version = "latest"
         Ok(())
     }
 
-    fn check(&self) -> anyhow::Result<()> {
+    fn check(&self) -> Result<()> {
         let mai_lock = Path::new("mai.lock");
         if !mai_lock.exists() {
-            anyhow::bail!("mai.lock not found. Run 'mai project sync' first.");
+            return Err(Error::project_error("mai.lock not found. Run 'mai project sync' first."));
         }
 
         let lock_file = LockFile::load(mai_lock)?;
@@ -185,7 +186,7 @@ version = "latest"
                 }
             }
 
-            anyhow::bail!("Lock file integrity check failed");
+            return Err(Error::project_error("Lock file integrity check failed"));
         }
 
         println!("\n✓ All {} packs verified successfully", report.verified.len());

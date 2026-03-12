@@ -1,6 +1,8 @@
+use crate::core::{InstallScope, MaiConfig, Pack, PackMetadata, PackType, Version, VersionReq};
+use crate::error::{Error, Result};
+use crate::storage::{Registry, XdgPaths};
 use clap::Args;
-use crate::storage::{XdgPaths, Registry};
-use crate::core::{Pack, PackType, Version, VersionReq, MaiConfig, PackMetadata};
+use std::path::PathBuf;
 
 #[derive(Debug, Args)]
 pub struct InstallCommand {
@@ -12,6 +14,10 @@ pub struct InstallCommand {
     #[arg(short, long)]
     pub tool: Option<String>,
 
+    /// Install globally (user-wide) instead of locally (project-specific)
+    #[arg(short = 'g', long, default_value = "false")]
+    pub global: bool,
+
     /// Pack description
     #[arg(long)]
     pub description: Option<String>,
@@ -22,8 +28,25 @@ pub struct InstallCommand {
 }
 
 impl InstallCommand {
-    pub fn run(&self) -> anyhow::Result<()> {
-        let paths = XdgPaths::new();
+    pub fn run(&self) -> Result<()> {
+        let scope = if self.global {
+            InstallScope::Global
+        } else {
+            InstallScope::Local
+        };
+
+        // Determine paths based on scope
+        let paths = if scope == InstallScope::Global {
+            XdgPaths::new()
+        } else {
+            // For local installation, find project root
+            let project_root = find_project_root()?;
+            XdgPaths::local(&project_root)
+        };
+
+        // Ensure directories exist
+        crate::storage::ensure_dirs(&paths)?;
+
         let config_path = paths.config_file();
 
         let mut config = if config_path.exists() {
@@ -34,13 +57,16 @@ impl InstallCommand {
         };
 
         let (pack_name, version_req, pack_type) = self.parse_pack()?;
-        let tool = self.tool.clone()
+        let tool = self
+            .tool
+            .clone()
             .or_else(|| config.active_tool().map(String::from))
             .unwrap_or_else(|| "default".to_string());
 
         // Resolve version using semver logic
         let registry = Registry::new(&paths);
-        let available_versions = self.get_available_versions(&registry, &tool, &pack_name, pack_type)?;
+        let available_versions =
+            self.get_available_versions(&registry, &tool, &pack_name, pack_type)?;
         let version = self.resolve_version(&version_req, &available_versions)?;
 
         // Build metadata
@@ -54,16 +80,22 @@ impl InstallCommand {
 
         let pack = Pack::new(&pack_name, pack_type, version)
             .with_tool(&tool)
-            .with_metadata(metadata);
+            .with_metadata(metadata)
+            .with_scope(scope);
 
         registry.install_pack(&tool, &pack)?;
 
-        config.tools.entry(tool.clone()).or_default().installed_packs.push(pack.clone());
+        config
+            .tools
+            .entry(tool.clone())
+            .or_default()
+            .installed_packs
+            .push(pack.clone());
 
         let content = toml::to_string_pretty(&config)?;
         std::fs::write(&config_path, content)?;
 
-        println!("✓ Installed: {}", pack.id());
+        println!("✓ Installed: {} ({})", pack.id(), scope);
         Ok(())
     }
 
@@ -73,9 +105,9 @@ impl InstallCommand {
         tool: &str,
         pack_name: &str,
         pack_type: PackType,
-    ) -> anyhow::Result<Vec<Version>> {
+    ) -> Result<Vec<Version>> {
         // Get all versions of this pack from the registry
-        let all_packs = registry.list_packs(Some(tool))?;
+        let all_packs = registry.list_packs(Some(tool), None)?;
         let versions: Vec<Version> = all_packs
             .iter()
             .filter(|p| p.name == pack_name && p.pack_type == pack_type)
@@ -96,24 +128,26 @@ impl InstallCommand {
         }
     }
 
-    fn resolve_version(&self, req: &VersionReq, available: &[Version]) -> anyhow::Result<Version> {
+    fn resolve_version(&self, req: &VersionReq, available: &[Version]) -> Result<Version> {
         match req {
             VersionReq::Latest => {
                 // Select the highest version
-                available.iter().max().cloned().ok_or_else(|| {
-                    anyhow::anyhow!("No versions available")
-                })
+                available
+                    .iter()
+                    .max()
+                    .cloned()
+                    .ok_or_else(|| Error::parse_error("No versions available"))
             }
             _ => {
                 // Use semver selection logic
                 req.select_best(available).cloned().ok_or_else(|| {
-                    anyhow::anyhow!("No version matches requirement: {}", req)
+                    Error::parse_error(format!("No version matches requirement: {}", req))
                 })
             }
         }
     }
 
-    fn parse_pack(&self) -> anyhow::Result<(String, VersionReq, PackType)> {
+    fn parse_pack(&self) -> Result<(String, VersionReq, PackType)> {
         let mut parts = self.pack.splitn(2, '@');
         let name_part = parts.next().unwrap();
         let version_str = parts.next().unwrap_or("latest");
@@ -131,8 +165,24 @@ impl InstallCommand {
         };
 
         let version_req = VersionReq::parse(version_str)
-            .map_err(|e| anyhow::anyhow!("Invalid version requirement: {}", e))?;
+            .map_err(|e| Error::parse_error(format!("Invalid version requirement: {}", e)))?;
 
         Ok((name, version_req, pack_type))
     }
+}
+
+/// Find the project root directory (directory containing mai.toml or .git)
+fn find_project_root() -> Result<PathBuf> {
+    let current = std::env::current_dir()?;
+
+    let mut current = current.as_path();
+    while let Some(parent) = current.parent() {
+        if current.join("mai.toml").exists() || current.join(".git").exists() {
+            return Ok(current.to_path_buf());
+        }
+        current = parent;
+    }
+
+    // If no project root found, use current directory
+    Ok(std::env::current_dir()?)
 }

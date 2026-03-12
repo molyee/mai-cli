@@ -1,8 +1,9 @@
+use crate::core::pack::{Pack, PackType};
+use crate::core::version::Version;
+use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use crate::core::pack::{Pack, PackType};
-use crate::core::version::Version;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ToolConfig {
@@ -107,25 +108,24 @@ impl ProjectManifest {
         Self::default()
     }
 
-    pub fn load(path: &std::path::Path) -> Result<Self, anyhow::Error> {
-        let content = std::fs::read_to_string(path)
-            .map_err(|e| anyhow::anyhow!("Failed to read file: {}", e))?;
-        toml::from_str(&content)
-            .map_err(|e| anyhow::anyhow!("Failed to parse TOML: {}", e))
+    pub fn load(path: &std::path::Path) -> Result<Self> {
+        let content = std::fs::read_to_string(path).map_err(Error::from)?;
+        toml::from_str(&content).map_err(Error::from)
     }
 
-    pub fn save(&self, path: &std::path::Path) -> Result<(), anyhow::Error> {
-        let content = toml::to_string_pretty(self)
-            .map_err(|e| anyhow::anyhow!("Failed to serialize TOML: {}", e))?;
-        std::fs::write(path, content)
-            .map_err(|e| anyhow::anyhow!("Failed to write file: {}", e))?;
+    pub fn save(&self, path: &std::path::Path) -> Result<()> {
+        let content = toml::to_string_pretty(self).map_err(Error::from)?;
+        std::fs::write(path, content).map_err(Error::from)?;
         Ok(())
     }
 
     #[allow(dead_code)]
     pub fn get_dependencies(&self, tool: Option<&str>) -> Vec<&DependencySpec> {
         if let Some(tool) = tool {
-            self.dependencies.iter().filter(|d| d.tool.as_deref() == Some(tool)).collect()
+            self.dependencies
+                .iter()
+                .filter(|d| d.tool.as_deref() == Some(tool))
+                .collect()
         } else {
             self.dependencies.iter().collect()
         }
@@ -157,7 +157,12 @@ pub struct LockedDependency {
 }
 
 impl LockedDependency {
-    pub fn new(name: impl Into<String>, pack_type: PackType, version: Version, hash: impl Into<String>) -> Self {
+    pub fn new(
+        name: impl Into<String>,
+        pack_type: PackType,
+        version: Version,
+        hash: impl Into<String>,
+    ) -> Self {
         Self {
             name: name.into(),
             pack_type,
@@ -214,18 +219,14 @@ impl LockFile {
         }
     }
 
-    pub fn load(path: &std::path::Path) -> Result<Self, anyhow::Error> {
-        let content = std::fs::read_to_string(path)
-            .map_err(|e| anyhow::anyhow!("Failed to read file: {}", e))?;
-        toml::from_str(&content)
-            .map_err(|e| anyhow::anyhow!("Failed to parse TOML: {}", e))
+    pub fn load(path: &std::path::Path) -> Result<Self> {
+        let content = std::fs::read_to_string(path).map_err(Error::from)?;
+        toml::from_str(&content).map_err(Error::from)
     }
 
-    pub fn save(&self, path: &std::path::Path) -> Result<(), anyhow::Error> {
-        let content = toml::to_string_pretty(self)
-            .map_err(|e| anyhow::anyhow!("Failed to serialize TOML: {}", e))?;
-        std::fs::write(path, content)
-            .map_err(|e| anyhow::anyhow!("Failed to write file: {}", e))?;
+    pub fn save(&self, path: &std::path::Path) -> Result<()> {
+        let content = toml::to_string_pretty(self).map_err(Error::from)?;
+        std::fs::write(path, content).map_err(Error::from)?;
         Ok(())
     }
 
@@ -236,12 +237,12 @@ impl LockFile {
     #[allow(dead_code)]
     pub fn get_dependencies(&self, tool: Option<&str>) -> Vec<&LockedDependency> {
         if let Some(tool) = tool {
-            self.packs.get(tool).map(|deps| deps.iter().collect()).unwrap_or_default()
-        } else {
             self.packs
-                .values()
-                .flat_map(|deps| deps.iter())
-                .collect()
+                .get(tool)
+                .map(|deps| deps.iter().collect())
+                .unwrap_or_default()
+        } else {
+            self.packs.values().flat_map(|deps| deps.iter()).collect()
         }
     }
 

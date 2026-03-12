@@ -1,6 +1,6 @@
 [package]
 name = "mai-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["Alex Sarapulov <ialexsarapulov@gmail.com>"]
 description = "AI tooling package manager - Manage skills, commands, and MCP connectors for AI agents (Qwen, Claude, etc.)"
@@ -20,7 +20,6 @@ clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
-anyhow = "1"
 thiserror = "1"
 log = "0.4"
 env_logger = "0.11"

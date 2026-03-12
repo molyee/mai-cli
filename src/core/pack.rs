@@ -1,5 +1,25 @@
-use serde::{Deserialize, Serialize};
 use crate::core::version::Version;
+use serde::{Deserialize, Serialize};
+
+/// Installation scope for a pack
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum InstallScope {
+    /// Global installation (user-wide, in XDG directories)
+    Global,
+    /// Local installation (project-specific, in .mai/ directory)
+    #[default]
+    Local,
+}
+
+impl std::fmt::Display for InstallScope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InstallScope::Global => write!(f, "global"),
+            InstallScope::Local => write!(f, "local"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -80,6 +100,8 @@ pub struct Pack {
     pub tool: Option<String>,
     #[serde(default)]
     pub metadata: PackMetadata,
+    #[serde(default)]
+    pub scope: InstallScope,
 }
 
 impl Pack {
@@ -90,6 +112,7 @@ impl Pack {
             version,
             tool: None,
             metadata: PackMetadata::new(),
+            scope: InstallScope::default(),
         }
     }
 
@@ -103,8 +126,19 @@ impl Pack {
         self
     }
 
+    pub fn with_scope(mut self, scope: InstallScope) -> Self {
+        self.scope = scope;
+        self
+    }
+
     pub fn id(&self) -> String {
-        format!("{}/{}@{}", self.tool.as_deref().unwrap_or("*"), self.name, self.version)
+        format!(
+            "{}/{}/{}@{}",
+            self.scope,
+            self.tool.as_deref().unwrap_or("*"),
+            self.name,
+            self.version
+        )
     }
 }
 
@@ -115,10 +149,15 @@ mod tests {
     #[test]
     fn test_pack_id() {
         let pack = Pack::new("aif", PackType::Skill, Version::new(1, 0, 0));
-        assert_eq!(pack.id(), "*/aif@1.0.0");
+        assert_eq!(pack.id(), "local/*/aif@1.0.0");
 
         let pack_with_tool = pack.clone().with_tool("qwen");
-        assert_eq!(pack_with_tool.id(), "qwen/aif@1.0.0");
+        assert_eq!(pack_with_tool.id(), "local/qwen/aif@1.0.0");
+
+        let pack_global = Pack::new("aif", PackType::Skill, Version::new(1, 0, 0))
+            .with_tool("qwen")
+            .with_scope(InstallScope::Global);
+        assert_eq!(pack_global.id(), "global/qwen/aif@1.0.0");
     }
 
     #[test]
@@ -130,8 +169,23 @@ mod tests {
             .with_license("MIT");
 
         assert_eq!(metadata.description, Some("A test pack".to_string()));
-        assert_eq!(metadata.source_url, Some("https://github.com/example/pack".to_string()));
+        assert_eq!(
+            metadata.source_url,
+            Some("https://github.com/example/pack".to_string())
+        );
         assert_eq!(metadata.author, Some("Test Author".to_string()));
         assert_eq!(metadata.license, Some("MIT".to_string()));
+    }
+
+    #[test]
+    fn test_install_scope_default() {
+        let scope = InstallScope::default();
+        assert_eq!(scope, InstallScope::Local);
+    }
+
+    #[test]
+    fn test_install_scope_display() {
+        assert_eq!(InstallScope::Local.to_string(), "local");
+        assert_eq!(InstallScope::Global.to_string(), "global");
     }
 }

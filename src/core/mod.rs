@@ -1,7 +1,7 @@
-pub mod version;
-pub mod pack;
 pub mod config;
+pub mod pack;
+pub mod version;
 
-pub use version::{Version, VersionReq};
-pub use pack::{Pack, PackType, PackMetadata};
 pub use config::MaiConfig;
+pub use pack::{InstallScope, Pack, PackMetadata, PackType};
+pub use version::{Version, VersionReq};
